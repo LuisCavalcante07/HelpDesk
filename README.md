@@ -15,6 +15,8 @@ Currently under development.
 - Express.js
 - PostgreSQL
 - node-postgres (pg)
+- Zod
+- bcrypt
 
 ### Infrastructure and Tools
 
@@ -39,11 +41,16 @@ Currently under development.
 - Database connection health check
 - Ticket category listing
 - Environment-based configuration
-- Basic error handling
+- User registration
+- Request validation with Zod
+- Secure password hashing with bcrypt
+- Duplicate email prevention
+- Custom application error handling
 
 ### Roadmap
 
-- [ ] User registration and authentication
+- [x] User registration
+- [ ] User authentication
 - [ ] Role-based access control
 - [ ] Ticket creation and management
 - [ ] Ticket assignment
@@ -52,7 +59,7 @@ Currently under development.
 - [ ] Dashboard
 - [ ] Responsive web interface
 - [ ] Automated tests
-- [ ] API documentation
+- [ ] Interactive API documentation (Swagger)
 
 ## Architecture
 
@@ -76,6 +83,9 @@ PostgreSQL
 - **Controllers:** Handle HTTP requests and responses.
 - **Services:** Handle business logic.
 - **Repositories:** Perform database operations.
+- **Schemas:** Define and validate incoming request data.
+- **Types:** Define application entities and data transfer objects.
+- **Utils:** Provide reusable application utilities.
 
 ## Project Structure
 
@@ -87,8 +97,10 @@ helpdesk/
 │   │   ├── controllers/
 │   │   ├── repositories/
 │   │   ├── routes/
+│   │   ├── schemas/
 │   │   ├── services/
 │   │   ├── types/
+│   │   ├── utils/
 │   │   ├── app.ts
 │   │   └── server.ts
 │   ├── .env.example
@@ -168,10 +180,15 @@ http://localhost:3000
 
 | Method | Endpoint | Description |
 |---|---|---|
-| GET | /health | Check API and database availability |
-| GET | /categories | List all ticket categories |
+| GET | `/health` | Check API and database availability |
+| GET | `/categories` | List all ticket categories |
+| POST | `/users` | Register a new user |
 
-### Example Response — GET /health
+### GET /health
+
+Checks whether the API is running and the database connection is available.
+
+**Success Response — 200 OK**
 
 ```json
 {
@@ -181,14 +198,97 @@ http://localhost:3000
 }
 ```
 
+**Error Responses**
+
+| Status | Description |
+|---|---|
+| 503 Service Unavailable | Database connection failed |
+
+### GET /categories
+
+Returns all available ticket categories, ordered alphabetically by name.
+
+**Success Response — 200 OK**
+
+Example response (partial):
+
+```json
+[
+    {
+        "id": "550e8400-e29b-41d4-a716-446655440000",
+        "name": "ACCESS",
+        "description": "Access and permissions issues",
+        "created_at": "2026-12-03T16:28:55.475Z"
+    },
+    {
+        "id": "550e8400-e29b-41d4-a716-446655440001",
+        "name": "HARDWARE",
+        "description": "Physical equipment issues",
+        "created_at": "2026-12-03T16:28:55.475Z"
+    }
+]
+```
+
+**Error Responses**
+
+| Status | Description |
+|---|---|
+| 500 Internal Server Error | Failed to retrieve categories |
+
+### POST /users
+
+Registers a new user. All new users are automatically assigned the `EMPLOYEE` role.
+
+Passwords are hashed using bcrypt and never returned in API responses.
+
+**Request Body**
+
+```json
+{
+    "name": "John Smith",
+    "email": "john@example.com",
+    "password": "example123"
+}
+```
+
+**Validation Rules**
+
+| Field | Requirements |
+|---|---|
+| name | Between 3 and 100 characters |
+| email | Valid email address, up to 255 characters |
+| password | At least 8 characters and no more than 72 bytes |
+
+Names and email addresses are trimmed, and email addresses are converted to lowercase before registration.
+
+**Success Response — 201 Created**
+
+```json
+{
+    "id": "550e8400-e29b-41d4-a716-446655440002",
+    "name": "John Smith",
+    "email": "john@example.com",
+    "role": "EMPLOYEE",
+    "created_at": "2026-12-04T15:20:28.430Z"
+}
+```
+
+**Error Responses**
+
+| Status | Description |
+|---|---|
+| 400 Bad Request | Invalid input data |
+| 409 Conflict | Email already registered |
+| 500 Internal Server Error | Unexpected server error |
+
 ## Available Scripts
 
 | Command | Description |
 |---|---|
-| npm run dev | Start the development server |
-| npm run build | Compile TypeScript into JavaScript |
-| npm start | Start the compiled application |
-| npm run typecheck | Check TypeScript types |
+| `npm run dev` | Start the development server |
+| `npm run build` | Compile TypeScript into JavaScript |
+| `npm start` | Start the compiled application |
+| `npm run typecheck` | Check TypeScript types |
 
 ## License
 
