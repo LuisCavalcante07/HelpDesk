@@ -32,8 +32,4 @@ export async function registerUser(data:CreateUserDTO): Promise<UserResponseDTO>
         }        
         throw error;
     }
-
-
-
-
 }

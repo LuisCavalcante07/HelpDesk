@@ -3,6 +3,7 @@ import cors from "cors";
 import healthRoutes from "./routes/health.routes.js"
 import categoryRoutes from "./routes/category.routes.js"
 import userRoutes from "./routes/user.routes.js"
+import authRoutes from "./routes/auth.routes.js"
 
 const app = express();
 app.use(cors());
@@ -10,6 +11,7 @@ app.use(express.json());
 
 app.use(healthRoutes);
 app.use(categoryRoutes);
-app.use(userRoutes)
+app.use(userRoutes);
+app.use(authRoutes);
 
 export default app;

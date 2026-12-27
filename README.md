@@ -17,6 +17,8 @@ Currently under development.
 - node-postgres (pg)
 - Zod
 - bcrypt
+- JSON Web Token (JWT)
+- jsonwebtoken
 
 ### Infrastructure and Tools
 
@@ -46,11 +48,17 @@ Currently under development.
 - Secure password hashing with bcrypt
 - Duplicate email prevention
 - Custom application error handling
+- User authentication using email and password
+- JWT-based authentication with HS256
+- Secure password verification with bcrypt
+- Bearer token authentication middleware
+- Token signature, expiration and payload validation
+- Authenticated user profile retrieval
 
 ### Roadmap
 
 - [x] User registration
-- [ ] User authentication
+- [x] User authentication
 - [ ] Role-based access control
 - [ ] Ticket creation and management
 - [ ] Ticket assignment
@@ -70,6 +78,8 @@ Client
   |
 Routes
   |
+Middlewares (when required)
+  |
 Controllers
   |
 Services
@@ -80,6 +90,7 @@ PostgreSQL
 ```
 
 - **Routes:** Define API endpoints.
+- **Middlewares:** Process requests before they reach controllers, including authentication and token validation.
 - **Controllers:** Handle HTTP requests and responses.
 - **Services:** Handle business logic.
 - **Repositories:** Perform database operations.
@@ -95,6 +106,7 @@ helpdesk/
 │   ├── src/
 │   │   ├── config/
 │   │   ├── controllers/
+│   │   ├── middlewares/
 │   │   ├── repositories/
 │   │   ├── routes/
 │   │   ├── schemas/
@@ -105,6 +117,7 @@ helpdesk/
 │   │   └── server.ts
 │   ├── .env.example
 │   ├── package.json
+│   ├── package-lock.json
 │   └── tsconfig.json
 ├── database/
 │   ├── schema.sql
@@ -147,6 +160,30 @@ Create a `.env` file in the project root and another inside the `backend` direct
 
 Ensure that the database credentials match in both files.
 
+Configure the JWT authentication variables in the backend `.env` file:
+
+| Variable | Description |
+|---|---|
+| `JWT_SECRET` | Secret key used to sign and verify access tokens |
+| `JWT_EXPIRES_IN` | Access token lifetime in seconds |
+
+Generate a cryptographically secure JWT secret using the following command:
+
+```bash
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+```
+
+Copy the generated value into the `JWT_SECRET` environment variable.
+
+The default recommended token lifetime for this project is 3600 seconds (one hour).
+
+```dotenv
+JWT_SECRET=your_generated_secret
+JWT_EXPIRES_IN=3600
+```
+
+Never commit real environment files, credentials or JWT secrets to version control.
+
 ### 3. Start PostgreSQL
 
 From the project root, run:
@@ -176,13 +213,41 @@ The API will be available at:
 http://localhost:3000
 ```
 
+## Authentication
+
+The API uses JSON Web Tokens (JWT) for authentication.
+
+Users authenticate by providing their email address and password through the login endpoint. Upon successful authentication, the API returns a signed access token and the user's public profile.
+
+Access tokens are signed using the HS256 algorithm and contain the following claims:
+
+| Claim | Description |
+|---|---|
+| `sub` | Unique identifier of the authenticated user |
+| `iat` | Token issuance time |
+| `exp` | Token expiration time |
+
+To access protected endpoints, include the access token in the Authorization header:
+
+```http
+Authorization: Bearer <access_token>
+```
+
+The authentication middleware validates the authorization header, token signature, expiration and required payload claims before allowing the request to proceed.
+
+Expired, malformed or invalid tokens are rejected with a `401 Unauthorized` response.
+
+Passwords and password hashes are never included in authentication responses or JWT payloads.
+
 ## API Endpoints
 
-| Method | Endpoint | Description |
-|---|---|---|
-| GET | `/health` | Check API and database availability |
-| GET | `/categories` | List all ticket categories |
-| POST | `/users` | Register a new user |
+| Method | Endpoint | Authentication | Description |
+|---|---|---|---|
+| GET | `/health` | No | Check API and database availability |
+| GET | `/categories` | No | List all ticket categories |
+| POST | `/users` | No | Register a new user |
+| POST | `/auth/login` | No | Authenticate a user and issue an access token |
+| GET | `/auth/me` | Required | Retrieve the authenticated user's profile |
 
 ### GET /health
 
@@ -280,6 +345,92 @@ Names and email addresses are trimmed, and email addresses are converted to lowe
 | 400 Bad Request | Invalid input data |
 | 409 Conflict | Email already registered |
 | 500 Internal Server Error | Unexpected server error |
+
+### POST /auth/login
+
+Authenticates an existing user using their email address and password.
+
+The provided password is verified against the stored password hash using bcrypt. Upon successful authentication, the API returns a signed JWT access token and the user's public profile.
+
+**Request Body**
+
+```json
+{
+    "email": "john@example.com",
+    "password": "example123"
+}
+```
+
+**Validation Rules**
+
+| Field | Requirements |
+|---|---|
+| email | Valid email address, up to 255 characters |
+| password | Non-empty string, no more than 72 bytes |
+
+Email addresses are trimmed and converted to lowercase before authentication.
+
+**Success Response — 200 OK**
+
+```json
+{
+    "token": "<access_token>",
+    "user": {
+        "id": "550e8400-e29b-41d4-a716-446655440002",
+        "name": "John Smith",
+        "email": "john@example.com",
+        "role": "EMPLOYEE",
+        "created_at": "2026-12-04T15:20:28.430Z"
+    }
+}
+```
+
+The access token lifetime is determined by the `JWT_EXPIRES_IN` environment variable.
+
+**Error Responses**
+
+| Status | Description |
+|---|---|
+| 400 Bad Request | Invalid input data |
+| 401 Unauthorized | Invalid credentials |
+| 500 Internal Server Error | Failed to authenticate user |
+
+The same invalid credentials response is returned for incorrect passwords and unregistered email addresses to avoid directly revealing whether an account exists.
+
+### GET /auth/me
+
+Returns the public profile of the currently authenticated user.
+
+The user's identity is obtained from the validated JWT access token, and the current profile is retrieved from the database.
+
+**Authentication Required**
+
+```http
+Authorization: Bearer <access_token>
+```
+
+**Success Response — 200 OK**
+
+```json
+{
+    "id": "550e8400-e29b-41d4-a716-446655440002",
+    "name": "John Smith",
+    "email": "john@example.com",
+    "role": "EMPLOYEE",
+    "created_at": "2026-12-04T15:20:28.430Z"
+}
+```
+
+**Error Responses**
+
+| Status | Description |
+|---|---|
+| 401 Unauthorized | Authentication required |
+| 401 Unauthorized | Invalid authorization header |
+| 401 Unauthorized | Invalid or expired token |
+| 401 Unauthorized | Invalid token payload |
+| 401 Unauthorized | User not found |
+| 500 Internal Server Error | Failed to retrieve user |
 
 ## Available Scripts
 
